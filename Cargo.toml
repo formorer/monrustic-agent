@@ -1,0 +1,36 @@
+[package]
+name = "monrustic-agent"
+version = "0.1.0"
+edition = "2021"
+license = "AGPL-3.0-only"
+authors = ["Florian Paul Azim Hoberg (@gyptazy) <gyptazy@gyptazy.com>"]
+homepage = "https://monrustic.com"
+description = "Monrustic monitoring agent for Linux, BSD and Windows"
+
+[[bin]]
+name = "monrustic-agent"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1"
+base64 = "0.22"
+clap = { version = "4", features = ["derive"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+serde_yaml = "0.9"
+snow = "0.10"
+sysinfo = { version = "0.37", default-features = false, features = ["system", "disk"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "io-util", "time", "process", "sync", "signal", "fs"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+x25519-dalek = { version = "2", features = ["static_secrets"] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+windows-service = "0.8"
+
+[profile.release]
+lto = "thin"
+strip = true

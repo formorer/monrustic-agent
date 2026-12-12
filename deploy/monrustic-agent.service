@@ -1,0 +1,15 @@
+[Unit]
+Description=Monrustic monitoring agent
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/opt/monrustic-agent/bin/monrustic-agent --config /etc/monrustic/agent.yaml run
+Restart=always
+RestartSec=5
+# Runs as root and without file system sandboxing so checks and plugins see the real system;
+# plugins must be owned by root and not writable by others (see plugins.strict_permissions).
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,52 @@
+# Monrustic agent configuration
+#
+# Linux:   /etc/monrustic/agent.yaml
+# BSD:     /usr/local/etc/monrustic/agent.yaml
+# Windows: agent.yaml next to monrustic-agent.exe
+#
+# The web interface shows a ready configuration (server, server_public_key, hostname,
+# private_key) when you generate a key pair on the host's page.
+
+# Monrustic server and its agent port (default 7071). IPv6: "[2001:db8::10]:7071".
+server: "monitoring.example.com:7071"
+# Public key of the server (Settings -> Agents).
+server_public_key: ""
+# Name of this host exactly as configured in Monrustic (case insensitive).
+# Defaults to the system hostname.
+hostname: "web01.example.com"
+# Private key of this agent: generated on the server, or with `monrustic-agent genkey`
+# (then enter the public key at the host in the web interface). Keep this file private.
+private_key: ""
+
+# Seconds between two reports of the built-in checks; also the default plugin interval.
+interval: 60
+
+plugins:
+  enabled: true
+  # Linux/BSD: /var/lib/monrustic/plugins, Windows: plugins\ next to monrustic-agent.exe
+  directory: /var/lib/monrustic/plugins
+  # Default plugin timeout in seconds (PLUGIN_TIMEOUT= in a plugin overrides it).
+  timeout: 30
+  # Unix: only run plugins owned by root (or the agent's user) and not writable by group or others.
+  strict_permissions: true
+
+# Built-in checks with warning/critical thresholds in percent. A plugin with the same
+# PLUGIN_NAME (CPU, MEMORY, SWAP, LOAD, "DISK /...") replaces the built-in check.
+checks:
+  cpu: { warning: 85, critical: 95 }
+  memory: { warning: 85, critical: 95 }
+  swap: { warning: 50, critical: 80 }
+  # Load average per CPU core (Linux/BSD).
+  load: { warning: 2, critical: 4 }
+  disk:
+    warning: 85
+    critical: 95
+    # Mount points to skip; a trailing * matches prefixes.
+    exclude: ["/dev*", "/proc*", "/sys*", "/run*", "/snap/*", "/var/lib/docker/*", "/boot/efi"]
+    exclude_fs: [tmpfs, devtmpfs, devfs, squashfs, overlay, nullfs, fdescfs, procfs, linprocfs, iso9660, udf]
+  # Disable a check:
+  # swap: { enabled: false, warning: 50, critical: 80 }
+
+logging:
+  # error, warn, info, debug or trace (RUST_LOG overrides it).
+  level: info

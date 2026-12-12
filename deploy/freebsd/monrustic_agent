@@ -1,0 +1,23 @@
+#!/bin/sh
+#
+# PROVIDE: monrustic_agent
+# REQUIRE: NETWORKING
+# KEYWORD: shutdown
+#
+# Add to /etc/rc.conf:  monrustic_agent_enable="YES"
+
+. /etc/rc.subr
+
+name="monrustic_agent"
+rcvar="monrustic_agent_enable"
+
+load_rc_config $name
+: ${monrustic_agent_enable:="NO"}
+: ${monrustic_agent_config:="/usr/local/etc/monrustic/agent.yaml"}
+
+pidfile="/var/run/${name}.pid"
+procname="/usr/local/bin/monrustic-agent"
+command="/usr/sbin/daemon"
+command_args="-r -S -T monrustic-agent -P ${pidfile} ${procname} --config ${monrustic_agent_config} run"
+
+run_rc_command "$1"
