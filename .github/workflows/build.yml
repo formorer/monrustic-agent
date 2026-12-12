@@ -1,0 +1,166 @@
+# Tests, builds binaries and packages (.deb, .rpm, .tar.gz, Windows .zip) and, for tags like
+# v0.2.0, publishes them on the GitHub release of that tag (created when missing).
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  BIN: monrustic-agent
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo clippy --all-targets -- -D warnings
+      - run: cargo test
+
+  linux:
+    needs: test
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        arch: [x86_64, aarch64]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Version from tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: sed -i "0,/^version = \".*\"/s//version = \"${GITHUB_REF_NAME#v}\"/" Cargo.toml
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.arch }}-unknown-linux-gnu
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.arch }}
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: 0.14.1
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-zigbuild,cargo-deb,cargo-generate-rpm
+      # glibc 2.28: runs on Debian 10+, Ubuntu 20.04+ and RHEL/Rocky/Alma 8+.
+      - name: Build
+        run: cargo zigbuild --release --target ${{ matrix.arch }}-unknown-linux-gnu.2.28
+      - name: Packages
+        run: |
+          target=${{ matrix.arch }}-unknown-linux-gnu
+          version=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[0].version')
+          cargo deb --no-build --no-strip --target "$target"
+          cargo generate-rpm --target "$target"
+          mkdir -p dist "$BIN-$version"
+          cp target/$target/debian/*.deb target/$target/generate-rpm/*.rpm dist/
+          cp target/$target/release/$BIN README.md LICENSE "$BIN-$version/"
+          cp -r config packaging/monrustic-agent.service deploy/freebsd examples "$BIN-$version/"
+          tar czf "dist/$BIN-$version-${{ matrix.arch }}-linux.tar.gz" "$BIN-$version"
+          ls -l dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-${{ matrix.arch }}
+          path: dist/*
+
+  windows:
+    needs: test
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Version from tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: sed -i "0,/^version = \".*\"/s//version = \"${GITHUB_REF_NAME#v}\"/" Cargo.toml
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release
+      - name: Package
+        shell: pwsh
+        run: |
+          $version = (cargo metadata --no-deps --format-version 1 | ConvertFrom-Json).packages[0].version
+          $dir = "$env:BIN-$version-x86_64-windows"
+          New-Item -ItemType Directory -Path "$dir/plugins", dist | Out-Null
+          Copy-Item "target/release/$env:BIN.exe", README.md, LICENSE -Destination $dir
+          Copy-Item config/agent.yaml -Destination "$dir/agent.yaml"
+          Copy-Item examples/plugins/*.ps1 -Destination "$dir/plugins"
+          Compress-Archive -Path $dir -DestinationPath "dist/$dir.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-x86_64
+          path: dist/*
+
+  # Installs, runs and removes the packages on the supported distributions.
+  install-test:
+    needs: linux
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { image: "debian:12", kind: deb }
+          - { image: "debian:13", kind: deb }
+          - { image: "ubuntu:22.04", kind: deb }
+          - { image: "ubuntu:24.04", kind: deb }
+          - { image: "rockylinux/rockylinux:8", kind: rpm }
+          - { image: "rockylinux/rockylinux:9", kind: rpm }
+          - { image: "almalinux:10", kind: rpm }
+    container: ${{ matrix.image }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux-x86_64
+          path: dist
+      - name: Install
+        run: |
+          if [ "${{ matrix.kind }}" = deb ]; then
+            apt-get update -q && apt-get install -y -q ./dist/*.deb
+          else
+            # util-linux: runuser (missing in the AlmaLinux 10 image)
+            dnf install -y util-linux ./dist/*.rpm
+          fi
+      - name: Check
+        run: |
+          set -x
+          monrustic-agent --version
+          id monrustic-agent
+          test "$(stat -c '%U:%G %a' /etc/monrustic/agent.yaml)" = "root:monrustic-agent 640"
+          test -d /var/lib/monrustic/plugins
+          test -f /usr/lib/systemd/system/monrustic-agent.service
+          monrustic-agent genkey
+          # Built-in checks with the packaged configuration, as the agent's user.
+          runuser -u monrustic-agent -- monrustic-agent --config /etc/monrustic/agent.yaml check
+      - name: Remove
+        run: |
+          if [ "${{ matrix.kind }}" = deb ]; then apt-get purge -y monrustic-agent; else dnf remove -y monrustic-agent; fi
+          test ! -e /usr/bin/monrustic-agent
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [linux, windows, install-test]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Checksums
+        run: cd dist && sha256sum * > SHA256SUMS && cat SHA256SUMS
+      - name: Publish
+        run: |
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "$TAG" --generate-notes --verify-tag
+          gh release upload "$TAG" dist/* --clobber

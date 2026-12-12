@@ -1,0 +1,20 @@
+[Unit]
+Description=Monrustic monitoring agent
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=monrustic-agent
+Group=monrustic-agent
+ExecStart=/usr/bin/monrustic-agent --config /etc/monrustic/agent.yaml run
+Restart=always
+RestartSec=5
+# The agent only reads its config and plugins and connects to the server. NoNewPrivileges is not
+# set so plugins can use sudo for single privileged commands (see README).
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

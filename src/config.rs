@@ -71,6 +71,22 @@ impl Threshold {
     }
 }
 
+/// Time since boot; WARNING/CRITICAL while it is below the thresholds (in minutes), so reboots
+/// show up. 0 turns a level off.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct UptimeCheck {
+    pub enabled: bool,
+    pub warning: u64,
+    pub critical: u64,
+}
+
+impl Default for UptimeCheck {
+    fn default() -> Self {
+        Self { enabled: true, warning: 10, critical: 0 }
+    }
+}
+
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DiskCheck {
@@ -110,6 +126,7 @@ pub struct Checks {
     pub disk: DiskCheck,
     /// Load average per CPU core (Unix only).
     pub load: Threshold,
+    pub uptime: UptimeCheck,
 }
 
 impl Default for Checks {
@@ -120,6 +137,7 @@ impl Default for Checks {
             swap: Threshold::new(50.0, 80.0),
             disk: DiskCheck::default(),
             load: Threshold::new(2.0, 4.0),
+            uptime: UptimeCheck::default(),
         }
     }
 }

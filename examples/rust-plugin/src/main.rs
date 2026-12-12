@@ -3,17 +3,22 @@
 //! optimized away.
 
 #[used]
-static PLUGIN_NAME: [u8; 19] = *b"PLUGIN_NAME=UPTIME\n";
+static PLUGIN_NAME: [u8; 22] = *b"PLUGIN_NAME=PROCESSES\n";
+
+const WARNING: usize = 500;
+const CRITICAL: usize = 1000;
 
 fn main() {
-    let raw = std::fs::read_to_string("/proc/uptime").unwrap_or_default();
-    let Some(seconds) = raw.split_whitespace().next().and_then(|s| s.parse::<f64>().ok()) else {
-        println!("cannot read /proc/uptime");
+    // Every process has a numeric directory in /proc (Linux).
+    let Ok(entries) = std::fs::read_dir("/proc") else {
+        println!("cannot read /proc");
         std::process::exit(3);
     };
-    let days = seconds / 86400.0;
-    // Recently rebooted hosts are worth a look.
-    let state = if seconds < 600.0 { 1 } else { 0 };
-    println!("Up for {days:.1} days | uptime={seconds:.0}s");
+    let count = entries
+        .flatten()
+        .filter(|e| e.file_name().to_str().is_some_and(|n| n.bytes().all(|b| b.is_ascii_digit())))
+        .count();
+    let state = if count >= CRITICAL { 2 } else if count >= WARNING { 1 } else { 0 };
+    println!("{count} processes | processes={count};{WARNING};{CRITICAL};0");
     std::process::exit(state);
 }

@@ -1,5 +1,5 @@
 [package]
-name = "check-uptime"
+name = "check-processes"
 version = "0.1.0"
 edition = "2021"
 

@@ -1,0 +1,14 @@
+#!/bin/sh
+set -e
+
+if [ -d /run/systemd/system ]; then
+    systemctl daemon-reload || true
+fi
+if [ "$1" = "purge" ]; then
+    # Plugins in /var/lib/monrustic/plugins are the admin's own files and are kept.
+    if getent passwd monrustic-agent >/dev/null; then
+        userdel monrustic-agent || true
+    fi
+fi
+
+exit 0
