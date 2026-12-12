@@ -3,6 +3,7 @@ mod client;
 mod config;
 mod noise;
 mod plugins;
+mod packages;
 #[cfg(windows)]
 mod windows;
 
@@ -105,6 +106,9 @@ async fn check_once(cfg: Config) -> Result<()> {
     tokio::time::sleep(std::time::Duration::from_secs(1)).await;
     let skip: HashSet<String> = found.keys().cloned().collect();
     let mut results = builtins.run(&cfg.checks, cfg.interval, &skip);
+    if cfg.checks.system_packages.enabled && !skip.contains(packages::NAME) {
+        results.extend(packages::run(&cfg.checks.system_packages).await);
+    }
     for p in found.values() {
         results.push(plugins::run(p, &cfg.plugins, &hostname, p.interval.unwrap_or(cfg.interval)).await);
     }

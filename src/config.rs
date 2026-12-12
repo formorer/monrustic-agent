@@ -87,6 +87,28 @@ impl Default for UptimeCheck {
     }
 }
 
+/// Pending package updates (apt, yum/dnf, pkg, Windows Update).
+#[derive(Debug, Clone, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct PackagesCheck {
+    pub enabled: bool,
+    /// Seconds between two checks.
+    pub interval: u64,
+    /// Seconds before the package manager is stopped.
+    pub timeout: u64,
+    /// Number of pending updates for WARNING / CRITICAL; 0 turns a level off.
+    pub warning: u64,
+    pub critical: u64,
+    /// CRITICAL as soon as a security update is pending (FreeBSD: a vulnerable package is installed).
+    pub security_critical: bool,
+}
+
+impl Default for PackagesCheck {
+    fn default() -> Self {
+        Self { enabled: true, interval: 3600, timeout: 600, warning: 1, critical: 0, security_critical: true }
+    }
+}
+
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DiskCheck {
@@ -127,6 +149,7 @@ pub struct Checks {
     /// Load average per CPU core (Unix only).
     pub load: Threshold,
     pub uptime: UptimeCheck,
+    pub system_packages: PackagesCheck,
 }
 
 impl Default for Checks {
@@ -138,6 +161,7 @@ impl Default for Checks {
             disk: DiskCheck::default(),
             load: Threshold::new(2.0, 4.0),
             uptime: UptimeCheck::default(),
+            system_packages: PackagesCheck::default(),
         }
     }
 }

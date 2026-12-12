@@ -43,10 +43,16 @@ fn marker<'a>(content: &'a [u8], key: &str) -> Option<&'a str> {
             continue;
         }
         let rest = &content[from..];
-        let rest = rest.strip_prefix(b"\"").or_else(|| rest.strip_prefix(b"'")).unwrap_or(rest);
-        let len = rest.iter().take_while(|c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'-' | b'.' | b':' | b'/')).count();
-        if len > 0 && len <= 128 {
-            return std::str::from_utf8(&rest[..len]).ok();
+        // Quoted values may contain spaces: PLUGIN_NAME="System Packages".
+        let quote = rest.first().copied().filter(|c| matches!(c, b'"' | b'\''));
+        let rest = if quote.is_some() { &rest[1..] } else { rest };
+        let len = rest
+            .iter()
+            .take_while(|&&c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'-' | b'.' | b':' | b'/') || (c == b' ' && quote.is_some()))
+            .count();
+        let value = std::str::from_utf8(&rest[..len]).ok().map(str::trim_end);
+        if let Some(value) = value.filter(|v| !v.is_empty() && v.len() <= 128) {
+            return Some(value);
         }
     }
     None
@@ -213,7 +219,7 @@ fn command(path: &Path) -> Option<Command> {
     Some(cmd)
 }
 
-fn truncate(mut s: String) -> String {
+pub fn truncate(mut s: String) -> String {
     if s.len() > MAX_OUTPUT {
         let mut end = MAX_OUTPUT;
         while !s.is_char_boundary(end) {
@@ -225,6 +231,39 @@ fn truncate(mut s: String) -> String {
     s
 }
 
+/// Runs a command without input and returns its output, or `None` when it was killed after
+/// `timeout` (on Linux/BSD together with its child processes).
+pub async fn exec(mut cmd: Command, timeout: Duration) -> std::io::Result<Option<std::process::Output>> {
+    cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true);
+    // Own process group, so a timeout also ends the command's child processes.
+    #[cfg(unix)]
+    cmd.process_group(0);
+    let child = cmd.spawn()?;
+    #[cfg(unix)]
+    let pid = child.id();
+    match tokio::time::timeout(timeout, child.wait_with_output()).await {
+        Ok(output) => output.map(Some),
+        Err(_) => {
+            #[cfg(unix)]
+            if let Some(pid) = pid {
+                unsafe { libc::kill(-(pid as libc::pid_t), libc::SIGKILL) };
+            }
+            Ok(None)
+        }
+    }
+}
+
+/// stdout, followed by stderr, trimmed.
+pub fn combined_output(o: &std::process::Output) -> String {
+    let stdout = String::from_utf8_lossy(&o.stdout).trim().to_string();
+    let stderr = String::from_utf8_lossy(&o.stderr).trim().to_string();
+    match (stdout.is_empty(), stderr.is_empty()) {
+        (_, true) => stdout,
+        (true, false) => stderr,
+        (false, false) => format!("{stdout}\n{stderr}"),
+    }
+}
+
 /// Executes a plugin and returns its result.
 pub async fn run(plugin: &Plugin, cfg: &PluginConfig, hostname: &str, interval: u64) -> CheckResult {
     let timeout = Duration::from_secs(plugin.timeout.unwrap_or(cfg.timeout));
@@ -232,44 +271,16 @@ pub async fn run(plugin: &Plugin, cfg: &PluginConfig, hostname: &str, interval: 
     let Some(mut cmd) = command(&plugin.path) else {
         return result(3, format!("{} is not executable and has no known extension", plugin.path.display()));
     };
-    cmd.current_dir(&cfg.directory)
-        .env("MONRUSTIC_HOSTNAME", hostname)
-        .env("MONRUSTIC_PLUGIN_NAME", &plugin.name)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .kill_on_drop(true);
-    // Own process group, so a timeout also ends the plugin's child processes.
-    #[cfg(unix)]
-    cmd.process_group(0);
+    cmd.current_dir(&cfg.directory).env("MONRUSTIC_HOSTNAME", hostname).env("MONRUSTIC_PLUGIN_NAME", &plugin.name);
     let started = Instant::now();
-    let child = match cmd.spawn() {
-        Ok(c) => c,
-        Err(e) => return result(3, format!("cannot execute {}: {e}", plugin.path.display())),
-    };
-    #[cfg(unix)]
-    let pid = child.id();
-    match tokio::time::timeout(timeout, child.wait_with_output()).await {
-        Ok(Ok(o)) => {
-            let stdout = String::from_utf8_lossy(&o.stdout).trim().to_string();
-            let stderr = String::from_utf8_lossy(&o.stderr).trim().to_string();
-            let output = match (stdout.is_empty(), stderr.is_empty()) {
-                (_, true) => stdout,
-                (true, false) => stderr,
-                (false, false) => format!("{stdout}\n{stderr}"),
-            };
+    match exec(cmd, timeout).await {
+        Ok(Some(o)) => {
             let code = o.status.code().unwrap_or(3);
             tracing::debug!("plugin {} exited with {code} after {:?}", plugin.name, started.elapsed());
-            result(code, output)
+            result(code, combined_output(&o))
         }
-        Ok(Err(e)) => result(3, format!("running {}: {e}", plugin.path.display())),
-        Err(_) => {
-            #[cfg(unix)]
-            if let Some(pid) = pid {
-                unsafe { libc::kill(-(pid as libc::pid_t), libc::SIGKILL) };
-            }
-            result(2, format!("plugin timed out after {}s", timeout.as_secs()))
-        }
+        Ok(None) => result(2, format!("plugin timed out after {}s", timeout.as_secs())),
+        Err(e) => result(3, format!("cannot execute {}: {e}", plugin.path.display())),
     }
 }
 
@@ -285,6 +296,12 @@ mod tests {
         assert_eq!(p.timeout, None);
         let p = parse(Path::new("x"), b"name = \"PLUGIN_NAME='Quoted_1'\"").unwrap();
         assert_eq!(p.name, "Quoted_1");
+        let p = parse(Path::new("x"), b"# PLUGIN_NAME=\"System Packages\"\n").unwrap();
+        assert_eq!(p.name, "System Packages");
+        let p = parse(Path::new("x"), b"# PLUGIN_NAME='DISK /var' ok\n").unwrap();
+        assert_eq!(p.name, "DISK /var");
+        let p = parse(Path::new("x"), b"# PLUGIN_NAME=System Packages\n").unwrap();
+        assert_eq!(p.name, "System");
         assert!(parse(Path::new("x"), b"MY_PLUGIN_NAME=NOPE").is_none());
         assert!(parse(Path::new("x"), b"\0\x7fELF...PLUGIN_NAME=RUST_CHECK\0...").is_some_and(|p| p.name == "RUST_CHECK"));
     }

@@ -31,7 +31,8 @@ plugins:
   strict_permissions: true
 
 # Built-in checks with warning/critical thresholds in percent. A plugin with the same
-# PLUGIN_NAME (CPU, MEMORY, SWAP, LOAD, UPTIME, "DISK /...") replaces the built-in check.
+# PLUGIN_NAME (CPU, MEMORY, SWAP, LOAD, UPTIME, "System Packages", "DISK /...") replaces the
+# built-in check; quote names with spaces: PLUGIN_NAME="System Packages".
 checks:
   cpu: { warning: 85, critical: 95 }
   memory: { warning: 85, critical: 95 }
@@ -40,6 +41,15 @@ checks:
   load: { warning: 2, critical: 4 }
   # Minutes since boot below which UPTIME is WARNING/CRITICAL (shows reboots); 0 = off.
   uptime: { warning: 10, critical: 0 }
+  # Pending package updates: apt (Debian, Ubuntu), yum/dnf (RHEL & co.), pkg (FreeBSD),
+  # Windows Update. Counts of pending updates for WARNING/CRITICAL (0 = off); a pending
+  # security update (FreeBSD: a vulnerable package) is CRITICAL with security_critical.
+  system_packages:
+    interval: 3600     # seconds
+    timeout: 600       # seconds
+    warning: 1
+    critical: 0
+    security_critical: true
   disk:
     warning: 85
     critical: 95

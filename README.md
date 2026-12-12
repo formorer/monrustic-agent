@@ -2,7 +2,7 @@
 
 The agent of [Monrustic](https://monrustic.com), a monitoring system written in Rust. It runs on
 hosts using **active** monitoring and reports their state to the Monrustic server: CPU, memory,
-swap, disks, load and uptime, plus the results of your own plugins in any language.
+swap, disks, load, uptime and pending updates, plus the results of your own plugins in any language.
 
 Supported platforms: **Linux**, **FreeBSD / OpenBSD / NetBSD / DragonFly BSD** and **Windows**.
 
@@ -228,9 +228,34 @@ Default config file: `/etc/monrustic/agent.yaml` (Linux), `/usr/local/etc/monrus
 | `DISK <mount point>` | Used space of every file system (bind mounts once) | 85 % / 95 % |
 | `LOAD` | Load average per CPU core (Linux/BSD) | 2 / 4 |
 | `UPTIME` | Time since boot; not OK for a while after a reboot | below 10 min / off |
+| `System Packages` | Pending package updates, checked hourly (see below) | 1 update / any security update |
 
 Thresholds, excluded mount points and file systems are set under `checks:` in the configuration;
 every check can be disabled with `enabled: false`.
+
+### Pending updates (`System Packages`)
+
+The agent asks the system's package manager which updates its configured repositories offer.
+It only reads; nothing is installed, and the package lists are not refreshed as root.
+
+| System | Command | Security updates |
+|---|---|---|
+| Debian, Ubuntu | `apt-get -s dist-upgrade` (simulation) | from `*-security` suites |
+| RHEL, Rocky, AlmaLinux, Fedora | `yum check-update`, or `dnf` without yum | `check-update --security` (needs updateinfo) |
+| FreeBSD | `pkg version -RU` against the repository catalogue | `pkg audit`: installed packages with known vulnerabilities |
+| Windows | Windows Update API (also WSUS) | category *Security Updates* or an MSRC severity |
+
+Settings under `checks.system_packages`: WARNING from `warning` pending updates (default 1), CRITICAL from `critical` (default 0: off)
+or with any pending security update (`security_critical: true`). The message lists the packages;
+perfdata `updates` and `security` give charts. The check runs every `interval` seconds (default
+3600), first about 30 seconds after the start; a package manager that takes longer than `timeout`
+(default 600) is stopped and the check is UNKNOWN. Systems without a supported package manager
+(OpenBSD, NetBSD, other Linux distributions) do not report the service.
+
+The results are only as fresh as the package lists: on Debian and Ubuntu, `apt-daily.timer`
+refreshes them (enabled by default); on FreeBSD the repository catalogue is updated by
+`pkg update` and the vulnerability database by the daily `periodic` security run (`pkg audit -F`).
+yum and dnf fetch the repository metadata themselves into a cache in `/var/tmp`.
 
 ## Plugins
 
@@ -239,8 +264,9 @@ Put scripts or programs into the plugin directory: `/var/lib/monrustic/plugins` 
 no restart is needed.
 
 A file is a plugin when it contains the marker `PLUGIN_NAME=<NAME>`, usually in a comment. Its
-results are reported as the service `<NAME>`. A plugin named like a built-in check (e.g. `MEMORY`)
-replaces it.
+results are reported as the service `<NAME>`; quote names with spaces
+(`PLUGIN_NAME="Backup Status"`). A plugin named like a built-in check (e.g. `MEMORY` or
+`"System Packages"`) replaces it.
 
 ```sh
 #!/bin/sh

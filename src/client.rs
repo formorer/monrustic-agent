@@ -11,7 +11,7 @@ use anyhow::{bail, Context, Result};
 use serde::{Deserialize, Serialize};
 use tokio::{net::TcpStream, sync::Notify, time::Instant};
 
-use crate::{builtin, config::Config, noise::Channel, plugins, CheckResult};
+use crate::{builtin, config::Config, noise::Channel, packages, plugins, CheckResult};
 
 pub const DEFAULT_PORT: u16 = 7071;
 
@@ -50,6 +50,12 @@ pub async fn schedule(cfg: Arc<Config>, hostname: String, pending: Arc<Pending>)
     let mut next_builtin = Instant::now() + Duration::from_secs(2);
     let mut next_plugin: HashMap<String, Instant> = HashMap::new();
     let running: Arc<Mutex<HashSet<String>>> = Arc::default();
+    // Package managers are slow: the first check runs a little after the start, in the background.
+    let check_packages = cfg.checks.system_packages.enabled && packages::supported();
+    if cfg.checks.system_packages.enabled && !check_packages {
+        tracing::info!("no supported package manager found; {} is not reported", packages::NAME);
+    }
+    let mut next_packages = Instant::now() + Duration::from_secs(30);
     let mut tick = tokio::time::interval(Duration::from_secs(1));
     loop {
         tick.tick().await;
@@ -66,6 +72,19 @@ pub async fn schedule(cfg: Arc<Config>, hostname: String, pending: Arc<Pending>)
                 pending.push(r);
             }
             next_builtin = now + Duration::from_secs(cfg.interval);
+        }
+        if check_packages && now >= next_packages && !found.contains_key(packages::NAME) {
+            let check = &cfg.checks.system_packages;
+            next_packages = now + Duration::from_secs(check.interval);
+            if running.lock().unwrap_or_else(|e| e.into_inner()).insert(packages::NAME.to_string()) {
+                let (check, pending, running) = (check.clone(), pending.clone(), running.clone());
+                tokio::spawn(async move {
+                    if let Some(r) = packages::run(&check).await {
+                        pending.push(r);
+                    }
+                    running.lock().unwrap_or_else(|e| e.into_inner()).remove(packages::NAME);
+                });
+            }
         }
         for (name, plugin) in &found {
             let due = next_plugin.get(name).is_none_or(|t| now >= *t);

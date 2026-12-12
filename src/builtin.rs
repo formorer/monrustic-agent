@@ -1,4 +1,4 @@
-//! Built-in checks: CPU, memory, swap, disks, load and uptime.
+//! Built-in checks: CPU, memory, swap, disks, load and uptime (pending updates: see `packages`).
 //!
 //! Results use the Nagios plugin convention like plugins do: exit code (0 OK, 1 WARNING,
 //! 2 CRITICAL, 3 UNKNOWN) and output whose first line may carry perfdata after `|`.
