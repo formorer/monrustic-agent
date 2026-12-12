@@ -42,15 +42,19 @@ The binary is `target/release/monrustic-agent` (`.exe` on Windows).
    monrustic-agent genkey
    ```
 
-3. Put the configuration into the config file (see [`config/agent.yaml`](config/agent.yaml)) and
+3. Put the configuration into the config file (readable only by root and `monrustic-agent`) (see [`config/agent.yaml`](config/agent.yaml)) and
    start the agent.
+
+On Linux and BSD the agent runs as the unprivileged system user `monrustic-agent`. The config file
+holds the agent's private key, so only root and this user may read it. Plugins belong to root.
 
 ### Linux
 
 ```sh
+useradd --system --home-dir /nonexistent --no-create-home --shell /usr/sbin/nologin monrustic-agent
 install -d /opt/monrustic-agent/bin /etc/monrustic /var/lib/monrustic/plugins
 install -m 0755 target/release/monrustic-agent /opt/monrustic-agent/bin/
-install -m 0600 config/agent.yaml /etc/monrustic/agent.yaml     # then edit it
+install -m 0640 -g monrustic-agent config/agent.yaml /etc/monrustic/agent.yaml     # then edit it
 install -m 0644 deploy/monrustic-agent.service /etc/systemd/system/
 systemctl daemon-reload && systemctl enable --now monrustic-agent
 ```
@@ -58,9 +62,10 @@ systemctl daemon-reload && systemctl enable --now monrustic-agent
 ### FreeBSD and other BSDs
 
 ```sh
+pw useradd monrustic-agent -d /nonexistent -s /usr/sbin/nologin -c "Monrustic agent"
 install -d /usr/local/etc/monrustic /var/lib/monrustic/plugins
 install -m 0755 target/release/monrustic-agent /usr/local/bin/
-install -m 0600 config/agent.yaml /usr/local/etc/monrustic/agent.yaml   # then edit it
+install -m 0640 -g monrustic-agent config/agent.yaml /usr/local/etc/monrustic/agent.yaml   # then edit it
 install -m 0555 deploy/freebsd/monrustic_agent /usr/local/etc/rc.d/     # FreeBSD
 sysrc monrustic_agent_enable=YES && service monrustic_agent start
 ```
@@ -154,10 +159,17 @@ static PLUGIN_NAME: [u8; 19] = *b"PLUGIN_NAME=UPTIME\n";
 
 More examples are in [`examples/plugins`](examples/plugins) (Python, Perl, shell, PowerShell).
 
-**Security**: the agent runs plugins as its own user (root / LocalSystem). On Linux and BSD it
-therefore only runs plugins, and only uses a plugin directory, owned by root (or the agent's user)
-and not writable by group or others; other files are skipped with a warning. Set
-`plugins.strict_permissions: false` to turn this off.
+**Security**: plugins run as the agent's user (`monrustic-agent` on Linux and BSD, LocalSystem on
+Windows). On Linux and BSD the agent only runs plugins, and only uses a plugin directory, owned by
+root (or the agent's user) and not writable by group or others; other files are skipped with a
+warning. Set `plugins.strict_permissions: false` to turn this off.
+
+Plugins that need root for a single command can use `sudo` with a narrow rule, e.g. in
+`/etc/sudoers.d/monrustic-agent`:
+
+```
+monrustic-agent ALL=(root) NOPASSWD: /usr/sbin/smartctl -H /dev/sda
+```
 
 ## License
 

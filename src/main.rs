@@ -87,6 +87,10 @@ pub async fn agent(cfg: Config) -> Result<()> {
         cfg.server,
         cfg.plugins.directory.display()
     );
+    #[cfg(unix)]
+    if unsafe { libc::geteuid() } == 0 {
+        tracing::warn!("running as root; run the agent as the unprivileged user 'monrustic-agent' instead");
+    }
     let pending = Arc::new(client::Pending::default());
     tokio::spawn(client::schedule(cfg.clone(), hostname.clone(), pending.clone()));
     client::connection(cfg, hostname, pending).await;

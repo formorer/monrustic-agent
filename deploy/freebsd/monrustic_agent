@@ -18,6 +18,8 @@ load_rc_config $name
 pidfile="/var/run/${name}.pid"
 procname="/usr/local/bin/monrustic-agent"
 command="/usr/sbin/daemon"
-command_args="-r -S -T monrustic-agent -P ${pidfile} ${procname} --config ${monrustic_agent_config} run"
+: ${monrustic_agent_user:="monrustic-agent"}
+# daemon(8) writes the pid file, then runs the agent as ${monrustic_agent_user}.
+command_args="-r -S -T monrustic-agent -u ${monrustic_agent_user} -P ${pidfile} ${procname} --config ${monrustic_agent_config} run"
 
 run_rc_command "$1"
