@@ -19,13 +19,52 @@ Supported platforms: **Linux**, **FreeBSD / OpenBSD / NetBSD / DragonFly BSD** a
   server's `AGENT` service shows the connection and turns CRITICAL when the agent stops reporting.
 * Results that cannot be delivered are kept (newest per check) and sent after reconnecting.
 
+## Installation from packages
+
+Every [release](https://github.com/gyptazy/monrustic-agent/releases) provides packages for x86_64
+and aarch64, a tarball with the binary and a Windows `.zip`. The Linux binaries need glibc 2.28 or
+newer: Debian 10+, Ubuntu 20.04+, RHEL / Rocky / AlmaLinux 8+.
+
+```sh
+apt install ./monrustic-agent_0.2.0-1_amd64.deb        # Debian, Ubuntu
+dnf install ./monrustic-agent-0.2.0-1.x86_64.rpm       # RHEL, Rocky, AlmaLinux, Fedora
+```
+
+The packages create the user `monrustic-agent` and install:
+
+| Path | Content |
+|---|---|
+| `/usr/bin/monrustic-agent` | the agent |
+| `/etc/monrustic/agent.yaml` | configuration (`root:monrustic-agent`, mode 0640; kept on upgrades) |
+| `/var/lib/monrustic/plugins/` | your plugins |
+| `/usr/lib/systemd/system/monrustic-agent.service` | systemd unit |
+| `/usr/share/doc/monrustic-agent/examples/plugins/` | example plugins |
+
+Enter the configuration from the web interface into `/etc/monrustic/agent.yaml`, then
+`systemctl enable --now monrustic-agent`. Upgrades restart a running agent.
+
 ## Building
 
 ```sh
 cargo build --release
 ```
 
-The binary is `target/release/monrustic-agent` (`.exe` on Windows).
+The binary is `target/release/monrustic-agent` (`.exe` on Windows). Packages are built with
+[cargo-deb](https://github.com/kornelski/cargo-deb) and
+[cargo-generate-rpm](https://github.com/cat-in-136/cargo-generate-rpm) (`cargo deb`,
+`cargo generate-rpm`); see [`.github/workflows/build.yml`](.github/workflows/build.yml).
+
+### Releases
+
+The GitHub workflow tests and builds every push and pull request. Pushing a tag like `v0.2.0`
+builds that version (the version in `Cargo.toml` is set from the tag), installs the packages on
+Debian 12/13, Ubuntu 22.04/24.04, Rocky Linux 8/9 and AlmaLinux 10, and uploads the packages,
+tarballs, the Windows `.zip` and `SHA256SUMS` to the GitHub release of the tag (created if it does
+not exist yet):
+
+```sh
+git tag v0.2.0 && git push origin v0.2.0
+```
 
 ## Setup
 
@@ -48,7 +87,7 @@ The binary is `target/release/monrustic-agent` (`.exe` on Windows).
 On Linux and BSD the agent runs as the unprivileged system user `monrustic-agent`. The config file
 holds the agent's private key, so only root and this user may read it. Plugins belong to root.
 
-### Linux
+### Linux (without packages)
 
 ```sh
 useradd --system --home-dir /nonexistent --no-create-home --shell /usr/sbin/nologin monrustic-agent

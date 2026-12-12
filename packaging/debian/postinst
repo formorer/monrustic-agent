@@ -1,0 +1,27 @@
+#!/bin/sh
+set -e
+
+if [ "$1" = "configure" ]; then
+    if ! getent passwd monrustic-agent >/dev/null; then
+        useradd --system --user-group --home-dir /nonexistent --no-create-home \
+            --shell /usr/sbin/nologin --comment "Monrustic agent" monrustic-agent
+    fi
+    # The config holds the agent's private key: readable by root and the agent only.
+    chown root:monrustic-agent /etc/monrustic/agent.yaml
+    chmod 0640 /etc/monrustic/agent.yaml
+    install -d -o root -g root -m 0755 /var/lib/monrustic /var/lib/monrustic/plugins
+
+    if [ -d /run/systemd/system ]; then
+        systemctl daemon-reload
+        systemctl enable monrustic-agent.service >/dev/null 2>&1 || true
+        if [ -n "$2" ]; then
+            # Upgrade: restart a running agent with the new version.
+            systemctl try-restart monrustic-agent.service || true
+        else
+            echo "Monrustic agent installed. Configure /etc/monrustic/agent.yaml, then run:"
+            echo "  systemctl start monrustic-agent"
+        fi
+    fi
+fi
+
+exit 0

@@ -31,6 +31,72 @@ libc = "0.2"
 [target.'cfg(windows)'.dependencies]
 windows-service = "0.8"
 
+# Packages: `cargo deb` (Debian, Ubuntu) and `cargo generate-rpm` (RHEL, Rocky, Alma, Fedora, SUSE).
+# Built by .github/workflows/build.yml; binaries are linked against glibc 2.28.
+[package.metadata.deb]
+maintainer = "Florian Paul Azim Hoberg (@gyptazy) <gyptazy@gyptazy.com>"
+copyright = "Florian Paul Azim Hoberg"
+section = "net"
+priority = "optional"
+depends = "libc6 (>= 2.28), passwd"
+extended-description = """\
+Reports CPU, memory, swap, disk and load as well as the results of custom plugins \
+(scripts or programs in /var/lib/monrustic/plugins) to a Monrustic server. The \
+connection is authenticated and encrypted with the Noise protocol \
+(Curve25519, ChaCha20-Poly1305, BLAKE2s)."""
+maintainer-scripts = "packaging/debian/"
+assets = [
+    ["target/release/monrustic-agent", "usr/bin/", "755"],
+    ["config/agent.yaml", "etc/monrustic/agent.yaml", "640"],
+    ["packaging/monrustic-agent.service", "usr/lib/systemd/system/", "644"],
+    ["README.md", "usr/share/doc/monrustic-agent/", "644"],
+    ["examples/plugins/*", "usr/share/doc/monrustic-agent/examples/plugins/", "644"],
+]
+
+[package.metadata.generate-rpm]
+summary = "Monrustic monitoring agent"
+auto-req = "no"
+assets = [
+    { source = "target/release/monrustic-agent", dest = "/usr/bin/monrustic-agent", mode = "755" },
+    { source = "config/agent.yaml", dest = "/etc/monrustic/agent.yaml", mode = "640", config = "noreplace" },
+    { source = "packaging/monrustic-agent.service", dest = "/usr/lib/systemd/system/monrustic-agent.service", mode = "644" },
+    { source = "README.md", dest = "/usr/share/doc/monrustic-agent/README.md", mode = "644", doc = true },
+    { source = "examples/plugins/*", dest = "/usr/share/doc/monrustic-agent/examples/plugins/", mode = "644", doc = true },
+]
+pre_install_script = """
+getent passwd monrustic-agent >/dev/null || \
+    useradd --system --user-group --home-dir /nonexistent --no-create-home \
+        --shell /usr/sbin/nologin --comment "Monrustic agent" monrustic-agent
+"""
+post_install_script = """
+chown root:monrustic-agent /etc/monrustic/agent.yaml
+chmod 0640 /etc/monrustic/agent.yaml
+install -d -o root -g root -m 0755 /var/lib/monrustic /var/lib/monrustic/plugins
+if [ -d /run/systemd/system ]; then
+    systemctl daemon-reload
+    if [ "$1" -ge 2 ]; then
+        systemctl try-restart monrustic-agent.service || true
+    else
+        echo "Monrustic agent installed. Configure /etc/monrustic/agent.yaml, then run:"
+        echo "  systemctl enable --now monrustic-agent"
+    fi
+fi
+"""
+pre_uninstall_script = """
+if [ "$1" -eq 0 ] && [ -d /run/systemd/system ]; then
+    systemctl disable --now monrustic-agent.service >/dev/null 2>&1 || true
+fi
+"""
+post_uninstall_script = """
+if [ -d /run/systemd/system ]; then
+    systemctl daemon-reload || true
+fi
+"""
+
+[package.metadata.generate-rpm.requires]
+glibc = ">= 2.28"
+shadow-utils = "*"
+
 [profile.release]
 lto = "thin"
 strip = true
