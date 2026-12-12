@@ -2,7 +2,7 @@
 
 The agent of [Monrustic](https://monrustic.com), a monitoring system written in Rust. It runs on
 hosts using **active** monitoring and reports their state to the Monrustic server: CPU, memory,
-swap, disks and load, plus the results of your own plugins in any language.
+swap, disks, load and uptime, plus the results of your own plugins in any language.
 
 Supported platforms: **Linux**, **FreeBSD / OpenBSD / NetBSD / DragonFly BSD** and **Windows**.
 
@@ -144,6 +144,7 @@ Default config file: `/etc/monrustic/agent.yaml` (Linux), `/usr/local/etc/monrus
 | `SWAP` | Used swap (OK when there is none) | 50 % / 80 % |
 | `DISK <mount point>` | Used space of every file system (bind mounts once) | 85 % / 95 % |
 | `LOAD` | Load average per CPU core (Linux/BSD) | 2 / 4 |
+| `UPTIME` | Time since boot; not OK for a while after a reboot | below 10 min / off |
 
 Thresholds, excluded mount points and file systems are set under `checks:` in the configuration;
 every check can be disabled with `enabled: false`.
@@ -193,7 +194,7 @@ static keeps it from being optimized away (see [`examples/rust-plugin`](examples
 
 ```rust
 #[used]
-static PLUGIN_NAME: [u8; 19] = *b"PLUGIN_NAME=UPTIME\n";
+static PLUGIN_NAME: [u8; 22] = *b"PLUGIN_NAME=PROCESSES\n";
 ```
 
 More examples are in [`examples/plugins`](examples/plugins) (Python, Perl, shell, PowerShell).

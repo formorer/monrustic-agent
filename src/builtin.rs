@@ -1,4 +1,4 @@
-//! Built-in checks: CPU, memory, swap, disks and load.
+//! Built-in checks: CPU, memory, swap, disks, load and uptime.
 //!
 //! Results use the Nagios plugin convention like plugins do: exit code (0 OK, 1 WARNING,
 //! 2 CRITICAL, 3 UNKNOWN) and output whose first line may carry perfdata after `|`.
@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, HashSet};
 use sysinfo::{Disks, System};
 
 use crate::{
-    config::{Checks, Threshold},
+    config::{Checks, Threshold, UptimeCheck},
     CheckResult,
 };
 
@@ -24,6 +24,26 @@ fn status(value: f64, t: &Threshold) -> i32 {
         1
     } else {
         0
+    }
+}
+
+fn uptime_status(seconds: u64, t: &UptimeCheck) -> i32 {
+    if seconds < t.critical * 60 {
+        2
+    } else if seconds < t.warning * 60 {
+        1
+    } else {
+        0
+    }
+}
+
+/// "12d 3h 4m", "3h 4m" or "4m".
+fn duration(seconds: u64) -> String {
+    let (d, h, m) = (seconds / 86400, seconds % 86400 / 3600, seconds % 3600 / 60);
+    match (d, h) {
+        (0, 0) => format!("{m}m"),
+        (0, _) => format!("{h}h {m}m"),
+        _ => format!("{d}d {h}h {m}m"),
     }
 }
 
@@ -174,6 +194,16 @@ impl Builtins {
                 ),
             );
         }
+
+        if cfg.uptime.enabled {
+            let seconds = System::uptime();
+            let since = if seconds < cfg.uptime.warning.max(cfg.uptime.critical) * 60 { " (recently rebooted)" } else { "" };
+            push(
+                "UPTIME",
+                uptime_status(seconds, &cfg.uptime),
+                format!("Up for {}{since} | uptime={seconds}s", duration(seconds)),
+            );
+        }
         out
     }
 }
@@ -207,5 +237,17 @@ mod tests {
         assert_eq!(status(50.0, &t), 0);
         assert_eq!(status(85.0, &t), 1);
         assert_eq!(status(95.0, &t), 2);
+    }
+
+    #[test]
+    fn uptime() {
+        let t = UptimeCheck { enabled: true, warning: 10, critical: 2 };
+        assert_eq!(uptime_status(60, &t), 2);
+        assert_eq!(uptime_status(300, &t), 1);
+        assert_eq!(uptime_status(3600, &t), 0);
+        assert_eq!(uptime_status(0, &UptimeCheck { enabled: true, warning: 0, critical: 0 }), 0);
+        assert_eq!(duration(59), "0m");
+        assert_eq!(duration(3 * 3600 + 240), "3h 4m");
+        assert_eq!(duration(12 * 86400 + 3600 + 60), "12d 1h 1m");
     }
 }
