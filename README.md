@@ -100,13 +100,13 @@ accepted gets an explicit `server ... refused host '...'` with the reason. Check
 
 On **Windows**, use the configuration from step 3 as `agent.yaml` next to `monrustic-agent.exe` and
 run `monrustic-agent.exe service install` as administrator (see [Windows](#windows)); on **BSD**,
-the file is `/usr/local/etc/monrustic/agent.yaml` (see [FreeBSD and other BSDs](#freebsd-and-other-bsds)).
+the file is `/usr/local/etc/monrustic/agent.yaml` (see [FreeBSD](#freebsd)).
 
 ## Installation from packages
 
 Every [release](https://github.com/gyptazy/monrustic-agent/releases) provides packages for x86_64
-and aarch64, a tarball with the binary and a Windows `.zip`. The Linux binaries need glibc 2.28 or
-newer: Debian 10+, Ubuntu 20.04+, RHEL / Rocky / AlmaLinux 8+.
+and aarch64, a tarball with the binary, FreeBSD packages (see below) and a Windows `.zip`. The
+Linux binaries need glibc 2.28 or newer: Debian 10+, Ubuntu 20.04+, RHEL / Rocky / AlmaLinux 8+.
 
 ```sh
 apt install ./monrustic-agent_0.2.0-1_amd64.deb        # Debian, Ubuntu
@@ -126,6 +126,32 @@ The packages create the user `monrustic-agent` and install:
 Enter the configuration from the web interface into `/etc/monrustic/agent.yaml`, then
 `systemctl enable --now monrustic-agent`. Upgrades restart a running agent.
 
+### FreeBSD
+
+There is a package per FreeBSD major version (amd64); pkg only installs the one built for the
+running major version:
+
+```sh
+pkg add ./monrustic-agent-0.2.0-freebsd14-amd64.pkg    # FreeBSD 14
+pkg add ./monrustic-agent-0.2.0-freebsd15-amd64.pkg    # FreeBSD 15
+```
+
+The package creates the user `monrustic-agent` and installs:
+
+| Path | Content |
+|---|---|
+| `/usr/local/bin/monrustic-agent` | the agent |
+| `/usr/local/etc/monrustic/agent.yaml` | configuration (`root:monrustic-agent`, mode 0640; created from `agent.yaml.sample`, kept on upgrades and, when edited, on removal) |
+| `/var/lib/monrustic/plugins/` | your plugins |
+| `/usr/local/etc/rc.d/monrustic_agent` | rc.d script |
+| `/usr/local/share/examples/monrustic-agent/plugins/` | example plugins |
+
+Enter the configuration from the web interface into `/usr/local/etc/monrustic/agent.yaml`, then
+`sysrc monrustic_agent_enable=YES && service monrustic_agent start`. The agent runs as
+`monrustic-agent` under daemon(8), which restarts it if it exits; its log goes to syslog
+(`/var/log/messages`). As usual on FreeBSD, upgrades do not restart the agent:
+`service monrustic_agent restart`. Removing the package stops it.
+
 ## Building
 
 ```sh
@@ -135,13 +161,15 @@ cargo build --release
 The binary is `target/release/monrustic-agent` (`.exe` on Windows). Packages are built with
 [cargo-deb](https://github.com/kornelski/cargo-deb) and
 [cargo-generate-rpm](https://github.com/cat-in-136/cargo-generate-rpm) (`cargo deb`,
-`cargo generate-rpm`); see [`.github/workflows/build.yml`](.github/workflows/build.yml).
+`cargo generate-rpm`), the FreeBSD package on FreeBSD with `sh packaging/freebsd/build-pkg.sh`
+after `cargo build --release`; see [`.github/workflows/build.yml`](.github/workflows/build.yml).
 
 ### Releases
 
 The GitHub workflow tests and builds every push and pull request. Pushing a tag like `v0.2.0`
 builds that version (the version in `Cargo.toml` is set from the tag), installs the packages on
-Debian 12/13, Ubuntu 22.04/24.04, Rocky Linux 8/9 and AlmaLinux 10, and uploads the packages,
+Debian 12/13, Ubuntu 22.04/24.04, Rocky Linux 8/9 and AlmaLinux 10, builds and tests the FreeBSD
+packages in FreeBSD 14.5 and 15.1 VMs (GitHub has no FreeBSD runners), and uploads the packages,
 tarballs, the Windows `.zip` and `SHA256SUMS` to the GitHub release of the tag (created if it does
 not exist yet):
 
@@ -181,7 +209,7 @@ install -m 0644 deploy/monrustic-agent.service /etc/systemd/system/
 systemctl daemon-reload && systemctl enable --now monrustic-agent
 ```
 
-### FreeBSD and other BSDs
+### FreeBSD (without packages) and other BSDs
 
 ```sh
 pw useradd monrustic-agent -d /nonexistent -s /usr/sbin/nologin -c "Monrustic agent"

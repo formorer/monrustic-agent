@@ -5,6 +5,9 @@
 # KEYWORD: shutdown
 #
 # Add to /etc/rc.conf:  monrustic_agent_enable="YES"
+#
+# monrustic_agent_config: configuration file (/usr/local/etc/monrustic/agent.yaml)
+# monrustic_agent_user:   user the agent runs as (monrustic-agent)
 
 . /etc/rc.subr
 
@@ -14,12 +17,23 @@ rcvar="monrustic_agent_enable"
 load_rc_config $name
 : ${monrustic_agent_enable:="NO"}
 : ${monrustic_agent_config:="/usr/local/etc/monrustic/agent.yaml"}
-
-pidfile="/var/run/${name}.pid"
-procname="/usr/local/bin/monrustic-agent"
-command="/usr/sbin/daemon"
 : ${monrustic_agent_user:="monrustic-agent"}
-# daemon(8) writes the pid file, then runs the agent as ${monrustic_agent_user}.
-command_args="-r -S -T monrustic-agent -u ${monrustic_agent_user} -P ${pidfile} ${procname} --config ${monrustic_agent_config} run"
+
+# rc.subr starts daemon(8) as ${monrustic_agent_user} (with su), so the pid file lives in a
+# directory of that user. (daemon -u fails to start the agent after its own privilege drop.)
+rundir="/var/run/${name}"
+pidfile="${rundir}/${name}.pid"
+start_precmd="${name}_prestart"
+command="/usr/sbin/daemon"
+# The pid file holds the pid of daemon(8) ("daemon: ..."), so procname stays daemon.
+program="/usr/local/bin/monrustic-agent"
+# daemon(8) supervises the agent (restarting it if it exits) and writes its own pid to the pid
+# file; the agent's output goes to syslog.
+command_args="-r -S -T monrustic-agent -P ${pidfile} ${program} --config ${monrustic_agent_config} run"
+
+monrustic_agent_prestart()
+{
+    install -d -o "${monrustic_agent_user}" -m 0755 "${rundir}"
+}
 
 run_rc_command "$1"
