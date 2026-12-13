@@ -168,8 +168,9 @@ after `cargo build --release`; see [`.github/workflows/build.yml`](.github/workf
 
 The GitHub workflow tests and builds every push and pull request. Pushing a tag like `v0.2.0`
 builds that version (the version in `Cargo.toml` is set from the tag), installs the packages on
-Debian 12/13, Ubuntu 22.04/24.04, Rocky Linux 8/9 and AlmaLinux 10, builds and tests the FreeBSD
-packages in FreeBSD 14.5 and 15.1 VMs (GitHub has no FreeBSD runners), and uploads the packages,
+Debian 12/13, Ubuntu 22.04/24.04, Rocky Linux 8/9 and AlmaLinux 10, builds the FreeBSD packages
+in FreeBSD 14.5 and 15.1 VMs (GitHub has no FreeBSD runners) and installs, starts and removes them
+on FreeBSD 14.4, 14.5, 15.0 and 15.1, and uploads the packages,
 tarballs, the Windows `.zip` and `SHA256SUMS` to the GitHub release of the tag (created if it does
 not exist yet):
 

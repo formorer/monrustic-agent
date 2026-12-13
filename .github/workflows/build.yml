@@ -98,8 +98,8 @@ jobs:
           name: windows-x86_64
           path: dist/*
 
-  # GitHub has no FreeBSD runners: the package is built and tested in a FreeBSD VM. pkg only
-  # installs packages on the FreeBSD major version they were built on, so one per major.
+  # GitHub has no FreeBSD runners: the package is built in a FreeBSD VM. pkg only installs
+  # packages on the FreeBSD major version they were built on, so one per major.
   freebsd:
     needs: test
     runs-on: ubuntu-latest
@@ -112,7 +112,7 @@ jobs:
       - name: Version from tag
         if: startsWith(github.ref, 'refs/tags/v')
         run: sed -i "0,/^version = \".*\"/s//version = \"${GITHUB_REF_NAME#v}\"/" Cargo.toml
-      - name: Build, package and test on FreeBSD ${{ matrix.release }}
+      - name: Build and package on FreeBSD ${{ matrix.release }}
         uses: vmactions/freebsd-vm@v1
         with:
           release: ${{ matrix.release }}
@@ -121,16 +121,6 @@ jobs:
             set -ex
             cargo build --release
             sh packaging/freebsd/build-pkg.sh target/release/monrustic-agent dist
-            pkg add dist/monrustic-agent-*.pkg
-            monrustic-agent --version
-            id monrustic-agent
-            test "$(stat -f '%Su:%Sg %Lp' /usr/local/etc/monrustic/agent.yaml)" = "root:monrustic-agent 640"
-            test -d /var/lib/monrustic/plugins
-            test -x /usr/local/etc/rc.d/monrustic_agent
-            # Built-in checks with the packaged configuration, as the agent's user.
-            su -m monrustic-agent -c 'monrustic-agent --config /usr/local/etc/monrustic/agent.yaml check'
-            pkg delete -y monrustic-agent
-            test ! -e /usr/local/bin/monrustic-agent
       - uses: actions/upload-artifact@v4
         with:
           name: freebsd-${{ matrix.release }}
@@ -181,9 +171,60 @@ jobs:
           if [ "${{ matrix.kind }}" = deb ]; then apt-get purge -y monrustic-agent; else dnf remove -y monrustic-agent; fi
           test ! -e /usr/bin/monrustic-agent
 
+  # Installs, runs and removes the FreeBSD packages in fresh VMs, also on the previous minor
+  # release of each major version.
+  freebsd-install-test:
+    needs: freebsd
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { release: "14.4", package: "14.5" }
+          - { release: "14.5", package: "14.5" }
+          - { release: "15.0", package: "15.1" }
+          - { release: "15.1", package: "15.1" }
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: freebsd-${{ matrix.package }}
+          path: dist
+      - name: Install, run and remove on FreeBSD ${{ matrix.release }}
+        uses: vmactions/freebsd-vm@v1
+        with:
+          release: ${{ matrix.release }}
+          run: |
+            set -ex
+            freebsd-version
+            pkg add dist/monrustic-agent-*.pkg
+            monrustic-agent --version
+            id monrustic-agent
+            test "$(stat -f '%Su:%Sg %Lp' /usr/local/etc/monrustic/agent.yaml)" = "root:monrustic-agent 640"
+            test -d /var/lib/monrustic/plugins
+            # Built-in checks with the packaged configuration, as the agent's user.
+            su -m monrustic-agent -c 'monrustic-agent --config /usr/local/etc/monrustic/agent.yaml check'
+            # The service with generated keys; without a server it keeps trying to connect.
+            key=$(monrustic-agent genkey | sed -n 's/^private_key: *//p')
+            server_key=$(monrustic-agent genkey | sed -n 's/^public_key: *//p')
+            sed -i '' -e 's|^server: .*|server: "127.0.0.1:7071"|' -e "s|^server_public_key: .*|server_public_key: \"$server_key\"|" \
+              -e "s|^private_key: .*|private_key: \"$key\"|" /usr/local/etc/monrustic/agent.yaml
+            sysrc monrustic_agent_enable=YES
+            # No inherited output: the daemon would keep the VM's ssh session open.
+            service monrustic_agent start </dev/null >/dev/null 2>&1
+            sleep 5
+            service monrustic_agent status
+            pgrep -U monrustic-agent -f 'monrustic-agent --config'
+            grep 'starting as host' /var/log/messages
+            # Removing the package stops the agent and keeps the edited configuration.
+            pkg delete -y monrustic-agent
+            sleep 2
+            if pgrep -f 'monrustic-agent --config'; then exit 1; fi
+            test ! -e /usr/local/bin/monrustic-agent
+            test -f /usr/local/etc/monrustic/agent.yaml
+
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [linux, windows, freebsd, install-test]
+    needs: [linux, windows, freebsd, install-test, freebsd-install-test]
     runs-on: ubuntu-latest
     permissions:
       contents: write
