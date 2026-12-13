@@ -128,12 +128,12 @@ Enter the configuration from the web interface into `/etc/monrustic/agent.yaml`,
 
 ### FreeBSD
 
-There is a package per FreeBSD major version (amd64); pkg only installs the one built for the
-running major version:
+There is a package per FreeBSD major version and architecture (amd64, aarch64); pkg only installs
+the one built for the running major version and architecture:
 
 ```sh
-pkg add ./monrustic-agent-0.2.0-freebsd14-amd64.pkg    # FreeBSD 14
-pkg add ./monrustic-agent-0.2.0-freebsd15-amd64.pkg    # FreeBSD 15
+pkg add ./monrustic-agent-0.2.0-freebsd14-amd64.pkg    # FreeBSD 14, amd64
+pkg add ./monrustic-agent-0.2.0-freebsd15-aarch64.pkg  # FreeBSD 15, aarch64 (arm64)
 ```
 
 The package creates the user `monrustic-agent` and installs:
@@ -162,15 +162,19 @@ The binary is `target/release/monrustic-agent` (`.exe` on Windows). Packages are
 [cargo-deb](https://github.com/kornelski/cargo-deb) and
 [cargo-generate-rpm](https://github.com/cat-in-136/cargo-generate-rpm) (`cargo deb`,
 `cargo generate-rpm`), the FreeBSD package on FreeBSD with `sh packaging/freebsd/build-pkg.sh`
-after `cargo build --release`; see [`.github/workflows/build.yml`](.github/workflows/build.yml).
+after `cargo build --release`. It also packages a binary cross-built for another architecture
+(`build-pkg.sh <binary> <output directory> aarch64`); see
+[`.github/workflows/build.yml`](.github/workflows/build.yml).
 
 ### Releases
 
 The GitHub workflow tests and builds every push and pull request. Pushing a tag like `v0.2.0`
 builds that version (the version in `Cargo.toml` is set from the tag), installs the packages on
-Debian 12/13, Ubuntu 22.04/24.04, Rocky Linux 8/9 and AlmaLinux 10, builds the FreeBSD packages
-in FreeBSD 14.5 and 15.1 VMs (GitHub has no FreeBSD runners) and installs, starts and removes them
-on FreeBSD 14.4, 14.5, 15.0 and 15.1, and uploads the packages,
+Debian 12/13, Ubuntu 22.04/24.04, Rocky Linux 8/9 and AlmaLinux 10, cross-builds the FreeBSD
+binaries for amd64 and aarch64 against FreeBSD 14.4 and 15.0, packages them in FreeBSD VMs (GitHub
+has no FreeBSD runners; built on the oldest minor release, they install on all newer ones),
+installs, starts and removes them on FreeBSD 14.4, 14.5, 15.0 and 15.1 (amd64) and 14.5 and 15.1
+(aarch64), and uploads the packages,
 tarballs, the Windows `.zip` and `SHA256SUMS` to the GitHub release of the tag (created if it does
 not exist yet):
 

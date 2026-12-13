@@ -2,10 +2,12 @@
 # Builds the FreeBSD package of the agent with pkg-create(8). Run on FreeBSD:
 #
 #   cargo build --release
-#   sh packaging/freebsd/build-pkg.sh [binary] [output directory]
+#   sh packaging/freebsd/build-pkg.sh [binary] [output directory] [architecture]
 #
-# Writes monrustic-agent-<version>-freebsd<major>-<arch>.pkg. pkg only installs a package on
-# the FreeBSD major version it was built on.
+# The architecture (amd64 or aarch64) is that of the binary, by default the one of this system;
+# a binary cross-built for another architecture can be packaged as well. Writes
+# monrustic-agent-<version>-freebsd<major>-<arch>.pkg for the FreeBSD major version of this
+# system; pkg only installs a package on the major version it was built for.
 set -eu
 
 cd "$(dirname "$0")/../.."
@@ -13,7 +15,7 @@ bin=${1:-target/release/monrustic-agent}
 out=${2:-dist}
 version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)
 major=$(freebsd-version -u | cut -d. -f1)
-arch=$(uname -p)
+arch=${3:-$(uname -p)}
 etc=/usr/local/etc/monrustic
 
 work=$(mktemp -d)
@@ -52,6 +54,7 @@ comment: "Monrustic monitoring agent"
 www: "https://monrustic.com"
 maintainer: "gyptazy@gyptazy.com"
 prefix: /usr/local
+abi: "FreeBSD:$major:$arch"
 licenselogic: single
 licenses: [AGPLv3]
 categories: [sysutils]
