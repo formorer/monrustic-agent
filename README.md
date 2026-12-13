@@ -32,8 +32,8 @@ port **7071** of the server, so allow it in any firewall between host and server
 **2. Install the agent on the host** (see [Installation from packages](#installation-from-packages)):
 
 ```sh
-apt install ./monrustic-agent_0.2.0-1_amd64.deb        # Debian, Ubuntu
-dnf install ./monrustic-agent-0.2.0-1.x86_64.rpm       # RHEL, Rocky, AlmaLinux
+apt install ./monrustic-agent_0.3.0-1_amd64.deb        # Debian, Ubuntu
+dnf install ./monrustic-agent-0.3.0-1.x86_64.rpm       # RHEL, Rocky, AlmaLinux
 ```
 
 **3. Add the host and its keys.** Choose one of the two ways:
@@ -109,8 +109,8 @@ and aarch64, a tarball with the binary, FreeBSD packages (see below) and a Windo
 Linux binaries need glibc 2.28 or newer: Debian 10+, Ubuntu 20.04+, RHEL / Rocky / AlmaLinux 8+.
 
 ```sh
-apt install ./monrustic-agent_0.2.0-1_amd64.deb        # Debian, Ubuntu
-dnf install ./monrustic-agent-0.2.0-1.x86_64.rpm       # RHEL, Rocky, AlmaLinux, Fedora
+apt install ./monrustic-agent_0.3.0-1_amd64.deb        # Debian, Ubuntu
+dnf install ./monrustic-agent-0.3.0-1.x86_64.rpm       # RHEL, Rocky, AlmaLinux, Fedora
 ```
 
 The packages create the user `monrustic-agent` and install:
@@ -132,8 +132,8 @@ There is a package per FreeBSD major version and architecture (amd64, aarch64); 
 the one built for the running major version and architecture:
 
 ```sh
-pkg add ./monrustic-agent-0.2.0-freebsd14-amd64.pkg    # FreeBSD 14, amd64
-pkg add ./monrustic-agent-0.2.0-freebsd15-aarch64.pkg  # FreeBSD 15, aarch64 (arm64)
+pkg add ./monrustic-agent-0.3.0-freebsd14-amd64.pkg    # FreeBSD 14, amd64
+pkg add ./monrustic-agent-0.3.0-freebsd15-aarch64.pkg  # FreeBSD 15, aarch64 (arm64)
 ```
 
 The package creates the user `monrustic-agent` and installs:
@@ -168,7 +168,7 @@ after `cargo build --release`. It also packages a binary cross-built for another
 
 ### Releases
 
-The GitHub workflow tests and builds every push and pull request. Pushing a tag like `v0.2.0`
+The GitHub workflow tests and builds every push and pull request. Pushing a tag like `v0.3.0`
 builds that version (the version in `Cargo.toml` is set from the tag), installs the packages on
 Debian 12/13, Ubuntu 22.04/24.04, Rocky Linux 8/9 and AlmaLinux 10, cross-builds the FreeBSD
 binaries for amd64 and aarch64 against FreeBSD 14.4 and 15.0, packages them in FreeBSD VMs (GitHub
@@ -179,7 +179,7 @@ tarballs, the Windows `.zip` and `SHA256SUMS` to the GitHub release of the tag (
 not exist yet):
 
 ```sh
-git tag v0.2.0 && git push origin v0.2.0
+git tag v0.3.0 && git push origin v0.3.0
 ```
 
 ## Setup

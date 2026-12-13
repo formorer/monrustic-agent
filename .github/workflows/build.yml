@@ -1,5 +1,4 @@
 # Tests, builds binaries and packages (.deb, .rpm, FreeBSD .pkg, .tar.gz, Windows .zip) and, for tags like
-# v0.2.0, publishes them on the GitHub release of that tag (created when missing).
 name: Build
 
 on:
