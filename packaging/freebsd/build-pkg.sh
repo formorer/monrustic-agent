@@ -51,7 +51,7 @@ name: monrustic-agent
 version: "$version"
 origin: sysutils/monrustic-agent
 comment: "Monrustic monitoring agent"
-www: "https://monrustic.com"
+www: "https://monrustic.net"
 maintainer: "gyptazy@gyptazy.com"
 prefix: /usr/local
 abi: "FreeBSD:$major:$arch"

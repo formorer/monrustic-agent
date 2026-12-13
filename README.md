@@ -1,6 +1,6 @@
 # Monrustic Agent
 
-The agent of [Monrustic](https://monrustic.com), a monitoring system written in Rust. It runs on
+The agent of [Monrustic](https://monrustic.net), a monitoring system written in Rust. It runs on
 hosts using **active** monitoring and reports their state to the Monrustic server: CPU, memory,
 swap, disks, load, uptime and pending updates, plus the results of your own plugins in any language.
 
