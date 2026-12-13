@@ -110,6 +110,7 @@ jobs:
       fail-fast: false
       matrix:
         release: ["14.4", "15.0"]
+        arch: [x86_64, aarch64]
     env:
       # Outside of the workspace, which is copied into the VM.
       CARGO_TARGET_DIR: ${{ github.workspace }}/../target
@@ -120,41 +121,41 @@ jobs:
         run: sed -i "0,/^version = \".*\"/s//version = \"${GITHUB_REF_NAME#v}\"/" Cargo.toml
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: x86_64-unknown-freebsd,aarch64-unknown-freebsd
+          targets: ${{ matrix.arch }}-unknown-freebsd
       - uses: Swatinem/rust-cache@v2
         with:
-          key: freebsd-${{ matrix.release }}
+          key: freebsd-${{ matrix.release }}-${{ matrix.arch }}
           workspaces: ". -> ../target"
       - name: Build
         run: |
           sudo apt-get install -y -q lld
-          for pair in amd64:x86_64 arm64:aarch64; do
-            dist=${pair%%:*} cpu=${pair#*:}
-            sysroot=$RUNNER_TEMP/sysroot-$dist
-            mkdir -p "$sysroot"
-            curl -sfL "https://download.freebsd.org/releases/$dist/${{ matrix.release }}-RELEASE/base.txz" \
-              | tar -xJf - -C "$sysroot" ./lib ./usr/lib ./usr/include
-            # The agent has no C code: clang only links, against the release's libraries.
-            linker=$RUNNER_TEMP/cc-$cpu
-            printf '#!/bin/sh\nexec clang --target=%s-unknown-freebsd%s --sysroot=%s -fuse-ld=lld "$@"\n' \
-              "$cpu" "${{ matrix.release }}" "$sysroot" > "$linker"
-            chmod +x "$linker"
-            export "CARGO_TARGET_$(echo "$cpu" | tr a-z A-Z)_UNKNOWN_FREEBSD_LINKER=$linker"
-            cargo build --release --target "$cpu-unknown-freebsd"
-            install -D -m 0755 "$CARGO_TARGET_DIR/$cpu-unknown-freebsd/release/$BIN" "build/${cpu/x86_64/amd64}/$BIN"
-          done
-          file build/*/$BIN
+          target=${{ matrix.arch }}-unknown-freebsd
+          # FreeBSD names the architectures amd64 and arm64 (aarch64 in packages).
+          dist=$([ "${{ matrix.arch }}" = x86_64 ] && echo amd64 || echo arm64)
+          sysroot=$RUNNER_TEMP/sysroot
+          mkdir -p "$sysroot"
+          curl -sfL "https://download.freebsd.org/releases/$dist/${{ matrix.release }}-RELEASE/base.txz" \
+            | tar -xJf - -C "$sysroot" ./lib ./usr/lib ./usr/include
+          # The agent has no C code: clang only links, against the release's libraries.
+          linker=$RUNNER_TEMP/cc
+          printf '#!/bin/sh\nexec clang --target=%s%s --sysroot=%s -fuse-ld=lld "$@"\n' \
+            "$target" "${{ matrix.release }}" "$sysroot" > "$linker"
+          chmod +x "$linker"
+          export "CARGO_TARGET_$(echo "$target" | tr a-z- A-Z_)_LINKER=$linker"
+          cargo build --release --target "$target"
+          install -D -m 0755 "$CARGO_TARGET_DIR/$target/release/$BIN" "build/$BIN"
+          file "build/$BIN"
       - name: Package on FreeBSD ${{ matrix.release }}
         uses: vmactions/freebsd-vm@v1
         with:
           release: ${{ matrix.release }}
           run: |
             set -ex
-            sh packaging/freebsd/build-pkg.sh build/amd64/monrustic-agent dist amd64
-            sh packaging/freebsd/build-pkg.sh build/aarch64/monrustic-agent dist aarch64
+            arch=$([ "${{ matrix.arch }}" = x86_64 ] && echo amd64 || echo aarch64)
+            sh packaging/freebsd/build-pkg.sh build/monrustic-agent dist "$arch"
       - uses: actions/upload-artifact@v4
         with:
-          name: freebsd-${{ matrix.release }}
+          name: freebsd-${{ matrix.release }}-${{ matrix.arch }}
           path: dist/*.pkg
 
   # Installs, runs and removes the packages on the supported distributions.
@@ -220,7 +221,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: freebsd-${{ matrix.package }}
+          name: freebsd-${{ matrix.package }}-${{ matrix.arch }}
           path: dist
       - name: Install, run and remove on FreeBSD ${{ matrix.release }} (${{ matrix.arch }})
         uses: vmactions/freebsd-vm@v1
@@ -230,9 +231,9 @@ jobs:
           run: |
             set -ex
             freebsd-version
-            # The package of this architecture (amd64 or aarch64). No input: a question from pkg
-            # (e.g. a package built on a newer minor release) fails at once instead of hanging.
-            pkg add dist/monrustic-agent-*-$(uname -p).pkg </dev/null
+            # No input: a question from pkg (e.g. about a package built on a newer minor release)
+            # must not read the rest of this script as its answer.
+            pkg add dist/monrustic-agent-*.pkg </dev/null
             monrustic-agent --version
             id monrustic-agent
             test "$(stat -f '%Su:%Sg %Lp' /usr/local/etc/monrustic/agent.yaml)" = "root:monrustic-agent 640"
