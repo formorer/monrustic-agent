@@ -14,7 +14,7 @@
 
 The agent of [Monrustic](https://monrustic.net), a lightweight monitoring system written in Rust. It runs on
 hosts using **active** monitoring and reports their state to the Monrustic server: CPU, memory,
-swap, disks, load, uptime and pending updates, plus the results of your own plugins in any language.
+swap, disks, load, uptime and pending updates, plus the results of your own plugins in any language. Running the Agent requires at least running a [Monrustic server](https://github.com/gyptazy/monrustic-server) instance.
 
 Supported platforms: **Linux**, **FreeBSD / OpenBSD / NetBSD / DragonFly BSD** and **Windows**.
 
@@ -38,6 +38,7 @@ Supported platforms: **Linux**, **FreeBSD / OpenBSD / NetBSD / DragonFly BSD** a
   - [Built-in Checks](#built-in-checks)
   - [System Packages](#system-packages)
   - [Plugins](#plugins)
+- [Docs](#Docs)
 - [License](#license)
 - [Community & Support](#community--support)
 - [Author](#author)
@@ -333,6 +334,9 @@ Plugins that need root for a single command can use `sudo` with a narrow rule, e
 ```
 monrustic-agent ALL=(root) NOPASSWD: /usr/sbin/smartctl -H /dev/sda
 ```
+
+## Docs
+More information and details can be found in the official Monrustic docs at: [monrustic.net/docs](https://monrustic.net/docs).
 
 ## License
 AGPL-3.0, see [LICENSE](LICENSE).
