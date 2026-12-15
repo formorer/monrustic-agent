@@ -1,3 +1,7 @@
+# Package (Debian/RPM) installation service file.
+# The binary is installed at /usr/bin/monrustic-agent by the package manager.
+# For manual / tarball installations use deploy/monrustic-agent.service instead,
+# which expects the binary at /opt/monrustic-agent/bin/monrustic-agent.
 [Unit]
 Description=Monrustic monitoring agent
 After=network-online.target

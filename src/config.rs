@@ -223,7 +223,7 @@ pub fn default_plugin_dir() -> PathBuf {
 impl Config {
     pub fn load(path: &Path) -> Result<Self> {
         let raw = std::fs::read_to_string(path).with_context(|| format!("reading config file {}", path.display()))?;
-        let cfg: Config = serde_yaml::from_str(&raw).with_context(|| format!("parsing config file {}", path.display()))?;
+        let cfg: Config = serde_yml::from_str(&raw).with_context(|| format!("parsing config file {}", path.display()))?;
         if !(10..=3600).contains(&cfg.interval) {
             bail!("'interval' must be between 10 and 3600 seconds");
         }
