@@ -1,3 +1,7 @@
+# Manual / tarball installation service file.
+# The binary is expected at /opt/monrustic-agent/bin/monrustic-agent.
+# For package (Debian/RPM) installations use packaging/monrustic-agent.service instead,
+# which places the binary at /usr/bin/monrustic-agent.
 [Unit]
 Description=Monrustic monitoring agent
 After=network-online.target
