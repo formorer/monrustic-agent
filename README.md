@@ -82,8 +82,8 @@ A Debian host can be connected to an existing Monrustic server in less than 5 mi
 **2. Install the agent on the host:**
 
 ```
-wget https://github.com/gyptazy/monrustic-agent/releases/download/v0.3.0/monrustic-agent_0.3.0-1_amd64.deb
-apt-get -y install ./monrustic-agent_0.3.0-1_amd64.deb
+wget https://github.com/gyptazy/monrustic-agent/releases/download/v0.4.0/monrustic-agent_0.4.0-1_amd64.deb
+apt-get -y install ./monrustic-agent_0.4.0-1_amd64.deb
 ```
 
 **3. Add the host.** In the web interface, go to **Hosts → Add host**, enter the name exactly as the agent reports it (the output of `hostname` on the host; case does not matter), select monitoring **Active** and save. Monrustic immediately shows a ready configuration for the agent:
