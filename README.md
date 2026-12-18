@@ -29,6 +29,7 @@ Supported platforms: **Linux**, **FreeBSD / OpenBSD / NetBSD / DragonFly BSD** a
   - [FreeBSD Package](#freebsd-package)
   - [Windows](#windows)
   - [Manual Installation](#manual-installation)
+  - [Kubernetes (Helm)](#kubernetes-helm)
   - [From Source](#from-source)
   - [Package Contents](#package-contents)
 - [Ports & Firewalling](#ports--firewalling)
@@ -198,6 +199,15 @@ install -m 0640 -g monrustic-agent config/agent.yaml /usr/local/etc/monrustic/ag
 install -m 0555 freebsd/monrustic_agent /usr/local/etc/rc.d/     # FreeBSD
 sysrc monrustic_agent_enable=YES && service monrustic_agent start
 ```
+
+### Kubernetes (Helm)
+The Helm chart in [`deploy/helm/monrustic-agent`](deploy/helm/monrustic-agent) runs the agent as a DaemonSet, one agent per node. Each node is its own host in Monrustic with its own key pair. Build the image from the [`Dockerfile`](Dockerfile), then install the chart:
+
+```sh
+helm install monrustic-agent deploy/helm/monrustic-agent -n monitoring --create-namespace -f values.yaml
+```
+
+The chart's [README](deploy/helm/monrustic-agent/README.md) covers keys, host names, disks of the node and plugins.
 
 ### From Source
 ```sh

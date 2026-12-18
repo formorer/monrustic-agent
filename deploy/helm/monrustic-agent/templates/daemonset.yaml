@@ -1,0 +1,192 @@
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: {{ include "monrustic-agent.fullname" . }}
+  labels:
+    {{- include "monrustic-agent.labels" . | nindent 4 }}
+spec:
+  selector:
+    matchLabels:
+      {{- include "monrustic-agent.selectorLabels" . | nindent 6 }}
+  {{- with .Values.updateStrategy }}
+  updateStrategy:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  template:
+    metadata:
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+        {{- if not .Values.existingSecret }}
+        checksum/secret: {{ include (print $.Template.BasePath "/secret.yaml") . | sha256sum }}
+        {{- end }}
+        {{- with .Values.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      labels:
+        {{- include "monrustic-agent.selectorLabels" . | nindent 8 }}
+        {{- with .Values.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      serviceAccountName: {{ include "monrustic-agent.serviceAccountName" . }}
+      automountServiceAccountToken: false
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.priorityClassName }}
+      priorityClassName: {{ . }}
+      {{- end }}
+      hostNetwork: {{ .Values.hostNetwork }}
+      hostPID: {{ .Values.hostPID }}
+      {{- with .Values.dnsPolicy }}
+      dnsPolicy: {{ . }}
+      {{- end }}
+      {{- with .Values.podSecurityContext }}
+      securityContext:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      initContainers:
+        # Writes agent.yaml with this node's host name and private key, and copies the
+        # plugins with permissions the agent accepts (owned by root, not group/other writable).
+        - name: config
+          image: {{ include "monrustic-agent.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["/bin/sh", "-ec"]
+          args:
+            - |
+              key_file="/run/monrustic/keys/${NODE_NAME}"
+              if [ ! -s "$key_file" ]; then
+                echo "no private key for node ${NODE_NAME} in secret {{ include "monrustic-agent.secretName" . }}" >&2
+                exit 1
+              fi
+              host_file="/run/monrustic/base/hostname.${NODE_NAME}"
+              if [ -s "$host_file" ]; then
+                host=$(cat "$host_file")
+              else
+                host="${NODE_NAME}${HOSTNAME_SUFFIX}"
+              fi
+              umask 027
+              {
+                cat /run/monrustic/base/agent.yaml
+                printf 'hostname: "%s"\nprivate_key: "%s"\n' "$host" "$(tr -d '\r\n' < "$key_file")"
+              } > /etc/monrustic/agent.yaml
+              chmod 0750 /etc/monrustic
+              chmod 0640 /etc/monrustic/agent.yaml
+              for f in /run/monrustic/plugin-src/*; do
+                [ -f "$f" ] || continue
+                cp "$f" /var/lib/monrustic/plugins/
+              done
+              chmod 0755 /var/lib/monrustic/plugins
+              find /var/lib/monrustic/plugins -type f -exec chmod 0755 {} +
+              echo "configured host ${host} for node ${NODE_NAME}"
+          env:
+            - name: NODE_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.nodeName
+            - name: HOSTNAME_SUFFIX
+              value: {{ .Values.hostnameSuffix | quote }}
+          securityContext:
+            runAsUser: 0
+            runAsGroup: 0
+            runAsNonRoot: false
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          volumeMounts:
+            - name: base-config
+              mountPath: /run/monrustic/base
+              readOnly: true
+            - name: keys
+              mountPath: /run/monrustic/keys
+              readOnly: true
+            - name: plugin-src
+              mountPath: /run/monrustic/plugin-src
+              readOnly: true
+            - name: config
+              mountPath: /etc/monrustic
+            - name: plugins
+              mountPath: /var/lib/monrustic/plugins
+      containers:
+        - name: agent
+          image: {{ include "monrustic-agent.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args: ["--config", "/etc/monrustic/agent.yaml", "run"]
+          {{- with .Values.extraEnv }}
+          env:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.securityContext }}
+          securityContext:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          volumeMounts:
+            - name: config
+              mountPath: /etc/monrustic
+              readOnly: true
+            - name: plugins
+              mountPath: /var/lib/monrustic/plugins
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+            {{- if .Values.hostRoot.enabled }}
+            - name: host-root
+              mountPath: /host
+              readOnly: true
+              mountPropagation: HostToContainer
+            {{- end }}
+            {{- with .Values.extraVolumeMounts }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+      volumes:
+        - name: base-config
+          configMap:
+            name: {{ include "monrustic-agent.fullname" . }}
+        - name: keys
+          secret:
+            secretName: {{ include "monrustic-agent.secretName" . }}
+        - name: plugin-src
+          configMap:
+            name: {{ include "monrustic-agent.fullname" . }}-plugins
+        - name: config
+          emptyDir:
+            medium: Memory
+            sizeLimit: 1Mi
+        - name: plugins
+          emptyDir:
+            sizeLimit: 16Mi
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi
+        {{- if .Values.hostRoot.enabled }}
+        - name: host-root
+          hostPath:
+            path: /
+        {{- end }}
+        {{- with .Values.extraVolumes }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- $affinity := deepCopy (default dict .Values.affinity) }}
+      {{- if and .Values.restrictToConfiguredNodes .Values.nodes (not (hasKey $affinity "nodeAffinity")) }}
+      {{- $expr := dict "key" "kubernetes.io/hostname" "operator" "In" "values" (keys .Values.nodes | sortAlpha) }}
+      {{- $term := dict "matchExpressions" (list $expr) }}
+      {{- $_ := set $affinity "nodeAffinity" (dict "requiredDuringSchedulingIgnoredDuringExecution" (dict "nodeSelectorTerms" (list $term))) }}
+      {{- end }}
+      {{- with $affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

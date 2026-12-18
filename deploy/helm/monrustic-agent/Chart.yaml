@@ -1,0 +1,13 @@
+apiVersion: v2
+name: monrustic-agent
+description: Monrustic monitoring agent as a DaemonSet, one agent per Kubernetes node
+type: application
+version: 0.1.0
+appVersion: "0.4.0"
+home: https://monrustic.net
+sources:
+  - https://github.com/gyptazy/monrustic-agent
+keywords:
+  - monitoring
+  - monrustic
+  - agent

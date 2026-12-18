@@ -1,0 +1,163 @@
+# Default values for the monrustic-agent chart.
+#
+# The chart runs one agent per node as a DaemonSet. Every node is its own host in
+# Monrustic, with its own host name and key pair. For each node, add the host in
+# the web interface (or use `monrustic-agent genkey`) and put the private key under
+# `nodes` or into `existingSecret`.
+
+image:
+  # No official image is published yet: build one from the Dockerfile in the
+  # repository root and push it to a registry your cluster can pull from.
+  repository: ghcr.io/gyptazy/monrustic-agent
+  # Defaults to the chart's appVersion.
+  tag: ""
+  pullPolicy: IfNotPresent
+
+imagePullSecrets: []
+nameOverride: ""
+fullnameOverride: ""
+
+# Monrustic server and its agent port (default 7071). IPv6: "[2001:db8::10]:7071". Required.
+server: ""
+# Public key of the server (Settings -> Agents in the web interface). Required.
+serverPublicKey: ""
+
+# Host name each agent authenticates as, unless `nodes.<node>.hostname` is set:
+# the Kubernetes node name followed by this suffix, e.g. ".example.com".
+hostnameSuffix: ""
+
+# Agents by Kubernetes node name (`kubectl get nodes`).
+#   nodes:
+#     worker-1:
+#       privateKey: "..."              # omit when existingSecret is used
+#       hostname: worker-1.example.com # optional, overrides <node><hostnameSuffix>
+nodes: {}
+
+# Name of an existing Secret with one key per node name whose value is that node's
+# private key. When set, the chart creates no Secret and `nodes.<node>.privateKey`
+# is ignored.
+existingSecret: ""
+
+# Run agents only on the nodes listed under `nodes` (node affinity on the
+# kubernetes.io/hostname label). A pod on a node without a private key fails to start.
+restrictToConfiguredNodes: true
+
+# Agent configuration (agent.yaml), see
+# https://monrustic.net/docs/agent-configuration.html. `server`, `server_public_key`,
+# `hostname`, `private_key` and `plugins.directory` are set by the chart.
+# Unknown options are rejected by the agent at startup.
+config:
+  interval: 60
+  plugins:
+    enabled: true
+    timeout: 30
+    strict_permissions: true
+  checks:
+    cpu: { warning: 85, critical: 95 }
+    memory: { warning: 85, critical: 95 }
+    swap: { warning: 50, critical: 80 }
+    load: { warning: 2, critical: 4 }
+    uptime: { warning: 10, critical: 0 }
+    # Would check the packages of the container image, not of the node.
+    system_packages:
+      enabled: false
+      interval: 3600
+      timeout: 600
+      warning: 1
+      critical: 0
+      security_critical: true
+    disk:
+      warning: 85
+      critical: 95
+      # Mount points of the container and, with hostRoot.enabled, the node's pseudo
+      # and runtime file systems below /host.
+      exclude:
+        - "/dev*"
+        - "/proc*"
+        - "/sys*"
+        - "/run*"
+        - "/etc/hosts"
+        - "/etc/hostname"
+        - "/etc/resolv.conf"
+        - "/etc/monrustic*"
+        - "/var/lib/monrustic*"
+        - "/host/dev*"
+        - "/host/proc*"
+        - "/host/sys*"
+        - "/host/run*"
+        - "/host/snap/*"
+        - "/host/boot/efi"
+        - "/host/var/lib/kubelet/*"
+        - "/host/var/lib/containerd/*"
+        - "/host/var/lib/docker/*"
+        - "/host/var/lib/containers/*"
+      exclude_fs: [tmpfs, devtmpfs, devfs, squashfs, overlay, nullfs, fdescfs, procfs, linprocfs, iso9660, udf, nsfs, fuse.lxcfs]
+  logging:
+    # error, warn, info, debug or trace
+    level: info
+
+# Plugins, by file name. Each file is copied into the agent's plugin directory
+# with mode 0755. See https://monrustic.net/docs/agent-plugins.html
+#   plugins:
+#     check_files.sh: |
+#       #!/bin/sh
+#       # PLUGIN_NAME=FILES
+#       echo "OK - fine"
+plugins: {}
+
+# Mount the node's root file system read-only at /host, so the DISK check sees the
+# node's file systems (reported as "DISK /host", "DISK /host/var", ...).
+# CPU, MEMORY, SWAP, LOAD and UPTIME are read from /proc and show the node anyway.
+hostRoot:
+  enabled: true
+
+# Use the node's network and PID namespaces. Not needed by the built-in checks.
+hostNetwork: false
+hostPID: false
+dnsPolicy: ""
+
+serviceAccount:
+  create: true
+  name: ""
+  annotations: {}
+
+podAnnotations: {}
+podLabels: {}
+
+# The agent runs as the unprivileged monrustic-agent user (uid/gid 999 in the image).
+podSecurityContext:
+  runAsUser: 999
+  runAsGroup: 999
+  runAsNonRoot: true
+  fsGroup: 999
+  seccompProfile:
+    type: RuntimeDefault
+
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: [ALL]
+
+resources:
+  requests:
+    cpu: 10m
+    memory: 16Mi
+  limits:
+    memory: 64Mi
+
+priorityClassName: ""
+nodeSelector: {}
+affinity: {}
+# Monitor every node, control plane included.
+tolerations:
+  - operator: Exists
+
+updateStrategy:
+  type: RollingUpdate
+  rollingUpdate:
+    maxUnavailable: 1
+
+extraEnv: []
+extraVolumes: []
+extraVolumeMounts: []

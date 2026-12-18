@@ -1,0 +1,11 @@
+The Monrustic agent runs as DaemonSet {{ include "monrustic-agent.fullname" . }} in namespace {{ .Release.Namespace }}.
+{{- if .Values.restrictToConfiguredNodes }}
+It is scheduled on the nodes listed under `nodes`: {{ keys .Values.nodes | sortAlpha | join ", " | default "(none - no agent will run)" }}.
+{{- end }}
+
+Each node reports as its own host to {{ .Values.server }}. Every host must exist in
+Monrustic with "Active monitoring" and the public key belonging to its private key.
+
+Check the agents:
+  kubectl -n {{ .Release.Namespace }} get pods -l app.kubernetes.io/instance={{ .Release.Name }} -o wide
+  kubectl -n {{ .Release.Namespace }} logs ds/{{ include "monrustic-agent.fullname" . }}
