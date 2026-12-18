@@ -79,6 +79,9 @@ kubectl -n monitoring create secret generic monrustic-agent-keys \
 Then set `existingSecret: monrustic-agent-keys`. Keep listing the nodes under
 `nodes` (without `privateKey`) so the agents are only scheduled on them.
 
+The Secret can come from any secret manager, e.g. a Sealed Secret or an
+ExternalSecret, which keeps the keys out of Git in plain text.
+
 ### Node selection
 
 With `restrictToConfiguredNodes: true` (the default), agents run only on the
@@ -91,6 +94,12 @@ A pod on a node without a private key does not start. Its init container logs
 
 The default `tolerations` let the agent run on every node, control plane
 included.
+
+## Limitations
+
+Agents are bound to node names. A node that joins later, for example from a
+cluster autoscaler or a rolling node replacement, gets no agent until it has
+a host in Monrustic, a key in the Secret and an entry under `nodes`.
 
 ## Plugins
 
