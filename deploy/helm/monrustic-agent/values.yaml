@@ -70,12 +70,15 @@ config:
       warning: 85
       critical: 95
       # Mount points of the container and, with hostRoot.enabled, the node's pseudo
-      # and runtime file systems below /host.
+      # and runtime file systems below /host. The container's emptyDir volumes (/tmp)
+      # live on the node's disk; the agent reports each file system once, at its
+      # shortest mount point, so they must be excluded for /host to be reported.
       exclude:
         - "/dev*"
         - "/proc*"
         - "/sys*"
         - "/run*"
+        - "/tmp*"
         - "/etc/hosts"
         - "/etc/hostname"
         - "/etc/resolv.conf"
